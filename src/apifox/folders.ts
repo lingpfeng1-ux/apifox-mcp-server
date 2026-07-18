@@ -13,7 +13,7 @@ import { ApifoxError } from '../errors';
 import { ProjectService } from './projects';
 import { EndpointService } from './endpoints';
 import { ImportExportService } from './importExport';
-import { FolderInfo, FindFolderResult } from './types';
+import { ApiDetailFolder, FolderInfo, FindFolderResult } from './types';
 
 export class FolderService {
   constructor(
@@ -26,27 +26,30 @@ export class FolderService {
   /**
    * 列出指定模块下的所有目录(folderName <-> folderId)。
    */
-  async listFolders(moduleName: string, projectId?: string | number): Promise<FolderInfo[]> {
-    const module = await this.projects.resolveModule(moduleName, projectId);
-    const folderPathByKey = await this.buildFolderPathMap(module.id, projectId);
-    const apis = await this.endpoints.list(projectId, module.id);
+  async listFolders(
+    moduleName: string,
+    projectId?: string | number,
+    branchId?: string | number
+  ): Promise<FolderInfo[]> {
+    const pid = this.http.resolveProjectId(projectId);
+    const module = await this.projects.resolveModule(moduleName, pid);
+    const response = await this.http.request<
+      ApiDetailFolder[] | { success?: boolean; data?: ApiDetailFolder[] }
+    >('get', `/api/v1/projects/${pid}/api-detail-folders`, {
+      params: { moduleId: module.id },
+      headers: { 'X-Project-Id': pid, 'X-Branch-Id': String(branchId ?? 0) },
+    });
+    const records = Array.isArray(response) ? response : response.data;
+    const folders = (records ?? []).filter((folder) => folder.id > 0 && folder.type === 'http');
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
 
-    const byFolderId = new Map<number, FolderInfo>();
-    for (const api of apis) {
-      const key = apiKey(api.method, api.path);
-      const folderPath = folderPathByKey.get(key);
-      if (folderPath == null || api.folderId == null) continue;
-      if (!byFolderId.has(api.folderId)) {
-        byFolderId.set(api.folderId, {
-          moduleId: module.id,
-          moduleName: module.name,
-          folderId: api.folderId,
-          folderName: lastSegment(folderPath),
-          folderPath,
-        });
-      }
-    }
-    return [...byFolderId.values()];
+    return folders.map((folder) => ({
+      moduleId: module.id,
+      moduleName: module.name,
+      folderId: folder.id,
+      folderName: folder.name,
+      folderPath: buildFolderPath(folder, byId),
+    }));
   }
 
   /**
@@ -174,6 +177,20 @@ export class FolderService {
     }
     return map;
   }
+}
+
+function buildFolderPath(folder: ApiDetailFolder, byId: Map<number, ApiDetailFolder>): string {
+  const names: string[] = [];
+  const visited = new Set<number>();
+  let current: ApiDetailFolder | undefined = folder;
+
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    names.unshift(current.name);
+    current = byId.get(current.parentId);
+  }
+
+  return names.join('/');
 }
 
 function apiKey(method: string, path: string): string {

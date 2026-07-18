@@ -15,25 +15,28 @@ const cfg: AppConfig = {
 };
 
 const MODULES = [{ id: 1, name: 'ModA' }];
-const APIS = [
-  { id: 10, method: 'post', path: '/a/ping', folderId: 111 },
-  { id: 11, method: 'get', path: '/b/list', folderId: 222 },
+const DIRECT_FOLDERS = [
+  { id: 900, name: '根目录', type: 'root', moduleId: 1, parentId: 0 },
+  { id: 111, name: 'FolderA', type: 'http', moduleId: 1, parentId: 0 },
+  { id: 222, name: 'FolderB', type: 'http', moduleId: 1, parentId: 111 },
 ];
-const OPENAPI = {
-  paths: {
-    '/a/ping': { post: { 'x-apifox-folder': 'FolderA' } },
-    '/b/list': { get: { 'x-apifox-folder': 'Parent/FolderB' } },
-  },
-};
 
-function buildFolderService(): FolderService {
+function buildFolderService(
+  directFolders = DIRECT_FOLDERS,
+  responseBody: 'wrapped' | 'direct' = 'wrapped'
+): FolderService {
   const fake = {
     request: async (c: AxiosRequestConfig) => {
       const url = c.url || '';
-      const method = (c.method || 'get').toLowerCase();
       if (url.endsWith('/modules')) return { status: 200, data: { data: MODULES } };
-      if (url.includes('/http-apis')) return { status: 200, data: { data: APIS } };
-      if (url.endsWith('/export-openapi') && method === 'post') return { status: 200, data: OPENAPI };
+      if (url.endsWith('/projects/1/api-detail-folders')) {
+        expect(c.params).toEqual({ moduleId: 1 });
+        expect(c.headers).toMatchObject({ 'X-Project-Id': '1', 'X-Branch-Id': '0' });
+        return {
+          status: 200,
+          data: responseBody === 'wrapped' ? { success: true, data: directFolders } : directFolders,
+        };
+      }
       return { status: 404, data: { errorMessage: 'not found' } };
     },
   } as unknown as AxiosInstance;
@@ -46,14 +49,41 @@ function buildFolderService(): FolderService {
 }
 
 describe('FolderService.listFolders', () => {
-  it('关联 export + http-apis 得到目录列表', async () => {
+  it('直接列出空目录和嵌套空目录，并排除根目录', async () => {
     const folders = await buildFolderService().listFolders('ModA');
-    expect(folders).toHaveLength(2);
-    const a = folders.find((f) => f.folderId === 111)!;
-    expect(a.folderName).toBe('FolderA');
-    const b = folders.find((f) => f.folderId === 222)!;
-    expect(b.folderName).toBe('FolderB'); // 取多级路径最后一段
-    expect(b.folderPath).toBe('Parent/FolderB');
+
+    expect(folders).toEqual([
+      { moduleId: 1, moduleName: 'ModA', folderId: 111, folderName: 'FolderA', folderPath: 'FolderA' },
+      {
+        moduleId: 1,
+        moduleName: 'ModA',
+        folderId: 222,
+        folderName: 'FolderB',
+        folderPath: 'FolderA/FolderB',
+      },
+    ]);
+  });
+
+  it('在循环和孤儿父引用下构造有限且以自身名称结尾的路径', async () => {
+    const unusualFolders = [
+      { id: 301, name: 'CycleA', type: 'http', moduleId: 1, parentId: 302 },
+      { id: 302, name: 'CycleB', type: 'http', moduleId: 1, parentId: 301 },
+      { id: 303, name: 'Orphan', type: 'http', moduleId: 1, parentId: 999 },
+    ];
+
+    const folders = await buildFolderService(unusualFolders).listFolders('ModA');
+
+    expect(folders).toHaveLength(3);
+    for (const folder of folders) {
+      expect(folder.folderPath.split('/').length).toBeLessThanOrEqual(unusualFolders.length);
+      expect(folder.folderPath.endsWith(folder.folderName)).toBe(true);
+    }
+  });
+
+  it('接受未包装的目录数组响应', async () => {
+    const folders = await buildFolderService(DIRECT_FOLDERS, 'direct').listFolders('ModA');
+
+    expect(folders.map((folder) => folder.folderId)).toEqual([111, 222]);
   });
 });
 
@@ -81,7 +111,6 @@ describe('FolderService.findFolder', () => {
 });
 
 describe('FolderService.removeFolder dryRun(子树统计)', () => {
-  // 父目录 P(folderId=50)有接口 /p/a;子目录 P/C(folderId=51)有接口 /p/c/b
   const APIS2 = [
     { id: 1, name: 'pa', method: 'get', path: '/p/a', folderId: 50 },
     { id: 2, name: 'pcb', method: 'get', path: '/p/c/b', folderId: 51 },
@@ -94,6 +123,7 @@ describe('FolderService.removeFolder dryRun(子树统计)', () => {
       '/other': { get: { 'x-apifox-folder': 'Other' } },
     },
   };
+
   function svc(): FolderService {
     const fake = {
       request: async (c: AxiosRequestConfig) => {
@@ -113,17 +143,16 @@ describe('FolderService.removeFolder dryRun(子树统计)', () => {
     return new FolderService(http, projects, endpoints, ie);
   }
 
-  it('删父目录 dryRun:含子目录接口(includesSubfolders=true)', async () => {
+  it('删父目录 dryRun：含子目录接口(includesSubfolders=true)', async () => {
     const r = (await svc().removeFolder(50, undefined, { dryRun: true, moduleId: 1 })) as any;
     expect(r.dryRun).toBe(true);
     expect(r.includesSubfolders).toBe(true);
-    // P 子树应含 /p/a(P) 和 /p/c/b(P/C),不含 /other
     expect(r.affectedEndpoints.map((e: any) => e.path).sort()).toEqual(['/p/a', '/p/c/b']);
   });
 
-  it('不传 moduleId:退化为直接子接口(includesSubfolders=false)', async () => {
+  it('不传 moduleId：退化为直接子接口(includesSubfolders=false)', async () => {
     const r = (await svc().removeFolder(50, undefined, { dryRun: true })) as any;
     expect(r.includesSubfolders).toBe(false);
-    expect(r.affectedEndpoints.map((e: any) => e.path)).toEqual(['/p/a']); // 只直接归属 50
+    expect(r.affectedEndpoints.map((e: any) => e.path)).toEqual(['/p/a']);
   });
 });

@@ -22,7 +22,16 @@ export interface HttpApi {
   tags?: string[];
 }
 
-/** 目录信息(基于 export + http-apis 关联重建得到) */
+export interface ApiDetailFolder {
+  id: number;
+  name: string;
+  type: string;
+  projectId?: number;
+  moduleId: number;
+  parentId: number;
+}
+
+/** 目录信息 */
 export interface FolderInfo {
   moduleId: number;
   moduleName: string;
