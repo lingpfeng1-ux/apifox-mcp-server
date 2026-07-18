@@ -107,6 +107,22 @@ export class HttpClient {
     return this.request<T>('post', path, { data: body });
   }
 
+  postForm<T = any>(
+    path: string,
+    body: Record<string, string | number>,
+    headers: Record<string, string> = {}
+  ): Promise<T> {
+    const data = new URLSearchParams();
+    for (const [key, value] of Object.entries(body)) data.set(key, String(value));
+    return this.request<T>('post', path, {
+      data,
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        ...headers,
+      },
+    });
+  }
+
   put<T = any>(path: string, body?: unknown): Promise<T> {
     return this.request<T>('put', path, { data: body });
   }

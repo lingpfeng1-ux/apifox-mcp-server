@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { AxiosInstance } from 'axios';
+import type { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { HttpClient } from '../src/apifox/http';
 import { ApifoxError } from '../src/errors';
 import { AppConfig } from '../src/config';
@@ -11,6 +11,33 @@ const baseConfig: AppConfig = {
 };
 
 /** 构造注入 fake axios 实例的 HttpClient,实例直接返回给定的 {status,data} */
+it('postForm encodes fields and merges caller headers', async () => {
+  let captured: AxiosRequestConfig | undefined;
+  const fake = {
+    request: async (config: AxiosRequestConfig) => {
+      captured = config;
+      return { status: 200, data: { success: true } };
+    },
+  } as AxiosInstance;
+  const client = new HttpClient(baseConfig, fake);
+
+  await client.postForm(
+    '/api/v1/api-detail-folders',
+    { name: 'PDP 运营位', moduleId: 8219426, parentId: 0, type: 'http' },
+    { 'X-Project-Id': '8600764', 'X-Branch-Id': '0' }
+  );
+
+  expect(captured?.method).toBe('post');
+  expect(captured?.url).toBe('/api/v1/api-detail-folders');
+  expect(captured?.headers).toMatchObject({
+    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+    'X-Project-Id': '8600764',
+    'X-Branch-Id': '0',
+  });
+  expect(String(captured?.data)).toContain('name=PDP+%E8%BF%90%E8%90%A5%E4%BD%8D');
+  expect(String(captured?.data)).toContain('moduleId=8219426');
+});
+
 function clientReturning(status: number, data: unknown, cfgOverride: Partial<AppConfig> = {}): HttpClient {
   const fake = {
     request: async () => ({ status, data }),
