@@ -59,4 +59,58 @@ d('集成 smoke(真实 API)', () => {
       await apifox.endpoints.remove(created.id, PROJECT_ID, true);
     }
   });
+
+  writeIt('目录 create -> find -> move endpoint -> cleanup 闭环', async () => {
+    if (!MODULE_ID) throw new Error('APIFOX_TEST_MODULE_ID is required for folder smoke');
+    const suffix = Date.now();
+    const folderName = `__smoke_folder_${suffix}__`;
+    let folderId: number | undefined;
+    let apiId: number | undefined;
+    let primaryError: unknown;
+
+    try {
+      const folder = await apifox.folders.createFolder(
+        { name: folderName, moduleId: MODULE_ID },
+        PROJECT_ID
+      );
+      folderId = folder.folderId;
+      const found = await apifox.folders.findFolder(folder.moduleName, folderName, PROJECT_ID);
+      expect(found.folderId).toBe(folderId);
+
+      const created = await apifox.endpoints.create(
+        {
+          name: folderName,
+          method: 'POST',
+          path: `/__smoke_folder__/${suffix}`,
+          description: 'folder smoke',
+        },
+        PROJECT_ID
+      );
+      apiId = created.id;
+      await apifox.endpoints.update(apiId, { folderId }, PROJECT_ID);
+      const moved = await apifox.endpoints.get(apiId, PROJECT_ID, true);
+      expect(moved.folderId).toBe(folderId);
+    } catch (error) {
+      primaryError = error;
+      throw error;
+    } finally {
+      try {
+        if (apiId) await apifox.endpoints.remove(apiId, PROJECT_ID, true);
+      } catch (cleanupError) {
+        if (!primaryError) throw cleanupError;
+      }
+      try {
+        if (folderId) await apifox.folders.removeFolder(folderId, PROJECT_ID, { moduleId: MODULE_ID });
+      } catch (cleanupError) {
+        if (!primaryError) throw cleanupError;
+      }
+      if (!primaryError && folderId) {
+        const module = (await apifox.projects.listModules(PROJECT_ID)).find((item) => item.id === MODULE_ID);
+        if (module) {
+          const remaining = await apifox.folders.listFolders(module.name, PROJECT_ID);
+          expect(remaining.some((item) => item.folderId === folderId)).toBe(false);
+        }
+      }
+    }
+  });
 });

@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 ![MCP](https://img.shields.io/badge/MCP-compatible-blue)
-![Tools](https://img.shields.io/badge/tools-18-orange)
+![Tools](https://img.shields.io/badge/tools-19-orange)
 
 [简体中文](./README.md) | **English**
 
@@ -19,7 +19,7 @@ A Model Context Protocol (MCP) server for Apifox API management — multi-projec
 - **No silent failure**: the HTTP layer detects 302 redirects and empty responses, turning "endpoints unavailable to the current token" into explicit errors — no more false success.
 - **Full CRUD**: endpoint CRUD, data-model read/create/update/delete, folder management, OpenAPI import/export.
 
-## Tools (18 total)
+## Tools (19 total)
 
 Every tool accepts an optional `projectId` to override the default project.
 
@@ -42,6 +42,7 @@ Every tool accepts an optional `projectId` to override the default project.
 | `apifox_create_endpoint` | Create endpoint (folderId or folderName+moduleName auto-resolve; supports parameters/requestBody/responses) |
 | `apifox_update_endpoint` | Update endpoint (folderName supported to move folder) |
 | `apifox_delete_endpoint` | Delete endpoint (optional `verify` re-check) |
+| `apifox_create_folder` | Create an empty/nested folder in a module and verify its real folderId |
 | `apifox_create_schema` | Create data model (name + jsonSchema; errors if same-name exists, to prevent accidental overwrite) |
 | `apifox_update_schema` | Update data model structure (precise PUT by schema **id**, won't hit wrong same-named model) |
 | `apifox_delete_schema` | Delete data model (irreversible) |
@@ -180,7 +181,7 @@ apifox_import_openapi({
 
 This server calls the Apifox REST API with a personal access token (`afxp_`). The token has permission boundaries on some endpoints, handled as follows:
 
-- **Folders**: native folder-tree endpoints are unavailable; `list_folders`/`find_folder` reconstruct folder info via `export-openapi` + `http-apis`; create a folder by importing tagged endpoints with `import_openapi`; delete with `delete_folder`.
+- **Folders**: `list_folders`/`find_folder` use `api-detail-folders` directly and include empty folders; `create_folder` posts form data and verifies `id/name/moduleId/parentId/type`; delete with `delete_folder`.
 - **Data models**: `data-schemas` write endpoints return 302, so create/edit go through `import_openapi`; delete uses the global `DELETE /api/v1/api-schemas/{id}` (with `X-Project-Id`).
 - **No silent failure**: 302 / empty responses are detected and raised as explicit errors.
 
@@ -215,7 +216,7 @@ src/
     http.ts           low-level HTTP: auth, 302/empty-body detection, error normalization, resolveProjectId
     projects.ts       project / module capabilities
     endpoints.ts      endpoint CRUD + search (slim returns)
-    folders.ts        folder capabilities (reconstructed via export + http-apis; delete)
+    folders.ts        direct folder list, verified create, and delete
     schemas.ts        data models (list / get / delete)
     importExport.ts   import-data / export-openapi
     types.ts          type definitions
@@ -233,11 +234,11 @@ docs/                 design & implementation docs
 | `apifox_get_modules` | `apifox_list_modules` | renamed |
 | `apifox_get_endpoints` | `apifox_list_endpoints` | renamed + slim index |
 | `apifox_get_folders` | `apifox_list_folders` | renamed + rewritten (old impl was broken) |
-| `apifox_create_folder` | (removed) | use `import_openapi` to create folders |
+| `apifox_create_folder` | `apifox_create_folder` | current `api-detail-folders` protocol with empty-folder support and verification |
 | `apifox_get_schemas` | `apifox_list_schemas` + `apifox_get_schema` | split into index + detail |
 | `apifox_create_schema` | `apifox_create_schema` (rewritten) | now name+jsonSchema auto-import; errors on same-name |
 
-New: `apifox_search_endpoints`, `apifox_get_schema`, `apifox_delete_schema`, `apifox_delete_folder`.
+New: `apifox_create_folder`, `apifox_search_endpoints`, `apifox_get_schema`, `apifox_delete_schema`, `apifox_delete_folder`.
 
 ## Contributing
 

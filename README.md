@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 ![MCP](https://img.shields.io/badge/MCP-compatible-blue)
-![Tools](https://img.shields.io/badge/tools-18-orange)
+![Tools](https://img.shields.io/badge/tools-19-orange)
 
 **简体中文** | [English](./README.en.md)
 
@@ -19,7 +19,7 @@
 - **不静默失败**:底层 HTTP 客户端识别 302 重定向与空响应,把"对当前 token 不可用的端点"抛成明确错误,杜绝"假成功"。
 - **完整 CRUD**:接口增删改查、数据模型读/建/改/删、目录管理、OpenAPI 导入导出。
 
-## 工具清单(共 18 个)
+## 工具清单(共 19 个)
 
 所有工具均支持可选 `projectId` 参数覆盖默认项目。
 
@@ -42,6 +42,7 @@
 | `apifox_create_endpoint` | 创建接口(可传 folderId 或 folderName+moduleName 自动定位目录;支持 parameters/requestBody/responses) |
 | `apifox_update_endpoint` | 更新接口(同样支持 folderName 移动目录) |
 | `apifox_delete_endpoint` | 删除接口(可选 `verify` 删除后回查) |
+| `apifox_create_folder` | 在指定模块创建空目录/子目录，返回并回查真实 folderId |
 | `apifox_create_schema` | 创建数据模型(只需 name + jsonSchema;同名已存在则报错,防误覆盖) |
 | `apifox_update_schema` | 更新数据模型结构(按 schema **id** 精确 PUT,不会误改同名模型) |
 | `apifox_delete_schema` | 删除数据模型(不可逆) |
@@ -179,7 +180,7 @@ apifox_import_openapi({
 
 本服务用 Apifox 个人访问令牌(`afxp_`)调用其 REST API。token 对部分端点有权限边界,本服务据此做了适配:
 
-- **目录**:原生目录树端点不可用,`list_folders`/`find_folder` 通过 `export-openapi` + `http-apis` 关联重建;建目录通过 `import_openapi`(带 tag 的接口导入时自动建目录);删目录用 `delete_folder`。
+- **目录**:`list_folders`/`find_folder` 直接调用 `api-detail-folders`,可看到空目录;`create_folder` 用 form-urlencoded 创建后按 `id/name/moduleId/parentId/type` 回查;删目录用 `delete_folder`。
 - **数据模型**:`data-schemas` 写端点对 token 返回 302,因此创建/改字段统一走 `import_openapi`;删除走全局端点 `DELETE /api/v1/api-schemas/{id}`(带 `X-Project-Id`)。
 - **失效端点不静默**:302 / 空响应会被识别为"端点不可用"并抛明确错误。
 
@@ -214,7 +215,7 @@ src/
     http.ts           底层 HTTP:鉴权、302/空 body 识别、错误归一化、resolveProjectId
     projects.ts       项目 / 模块能力
     endpoints.ts      接口 CRUD + 检索(精简返回)
-    folders.ts        目录能力(export + http-apis 关联重建 + 删除)
+    folders.ts        目录直接查询、创建回查与删除
     schemas.ts        数据模型(读/取详情/删除)
     importExport.ts   import-data 导入 / export-openapi 导出
     types.ts          类型定义
@@ -232,11 +233,11 @@ docs/                 设计与实现文档
 | `apifox_get_modules` | `apifox_list_modules` | 重命名 |
 | `apifox_get_endpoints` | `apifox_list_endpoints` | 重命名 + 改为精简索引 |
 | `apifox_get_folders` | `apifox_list_folders` | 重命名 + 重写(原实现失效) |
-| `apifox_create_folder` | (移除) | 改用 `import_openapi` 建目录 |
+| `apifox_create_folder` | `apifox_create_folder` | 改用当前 `api-detail-folders` 协议，支持空目录与回查 |
 | `apifox_get_schemas` | `apifox_list_schemas` + `apifox_get_schema` | 拆为索引 + 详情 |
 | `apifox_create_schema` | `apifox_create_schema`(重写) | 改为 name+jsonSchema 自动导入,同名报错 |
 
-新增:`apifox_search_endpoints`、`apifox_get_schema`、`apifox_delete_schema`、`apifox_delete_folder`。
+新增:`apifox_create_folder`、`apifox_search_endpoints`、`apifox_get_schema`、`apifox_delete_schema`、`apifox_delete_folder`。
 
 ## 贡献
 
