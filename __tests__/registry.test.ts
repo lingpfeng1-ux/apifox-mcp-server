@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+import { toolMap } from '../src/tools/registry';
+
+describe('apifox_create_folder registry', () => {
+  it('暴露约定的输入 schema', () => {
+    const tool = toolMap.get('apifox_create_folder');
+    expect(tool).toBeDefined();
+    expect(tool?.inputSchema.required).toEqual(['name']);
+    expect(tool?.inputSchema.properties).toHaveProperty('moduleId');
+    expect(tool?.inputSchema.properties).toHaveProperty('moduleName');
+    expect(tool?.inputSchema.properties).toHaveProperty('parentId');
+    expect(tool?.inputSchema.properties).toHaveProperty('branchId');
+    expect(tool?.inputSchema.properties).toHaveProperty('projectId');
+  });
+
+  it('将目录参数完整转发到 FolderService 一次', async () => {
+    const createFolder = vi.fn().mockResolvedValue({ folderId: 333 });
+    const tool = toolMap.get('apifox_create_folder')!;
+    const args = {
+      name: 'PDP 运营位',
+      moduleId: 8219426,
+      moduleName: '官网 H5',
+      parentId: 0,
+      branchId: 0,
+      projectId: 8600764,
+    };
+
+    await tool.handler({ folders: { createFolder } } as any, args);
+
+    expect(createFolder).toHaveBeenCalledTimes(1);
+    expect(createFolder).toHaveBeenCalledWith(
+      {
+        name: 'PDP 运营位',
+        moduleId: 8219426,
+        moduleName: '官网 H5',
+        parentId: 0,
+        branchId: 0,
+      },
+      8600764
+    );
+  });
+});

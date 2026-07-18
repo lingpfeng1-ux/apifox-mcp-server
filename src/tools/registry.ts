@@ -60,6 +60,29 @@ export const tools: ToolDef[] = [
     handler: (apifox, args) => apifox.folders.findFolder(args.moduleName, args.folderName, args.projectId),
   },
   {
+    name: 'apifox_create_folder',
+    description: '在指定模块创建 HTTP 接口目录，支持空目录和子目录；创建后回查并返回真实 folderId。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '目录名称' },
+        moduleId: { type: ['string', 'number'], description: '模块 ID；与 moduleName 二选一' },
+        moduleName: { type: 'string', description: '模块名称；与 moduleId 二选一' },
+        parentId: { type: 'number', description: '父目录 ID；一级目录传 0，默认 0' },
+        branchId: { type: ['string', 'number'], description: '分支 ID，默认 0' },
+        projectId: projectIdProp,
+      },
+      required: ['name'],
+    },
+    handler: (apifox, args) => apifox.folders.createFolder({
+      name: args.name,
+      moduleId: args.moduleId,
+      moduleName: args.moduleName,
+      parentId: args.parentId,
+      branchId: args.branchId,
+    }, args.projectId),
+  },
+  {
     name: 'apifox_list_endpoints',
     description:
       '列出接口索引(精简:id/name/method/path/folderId),可按模块过滤(moduleId 或 moduleName)。' +
