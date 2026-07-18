@@ -110,6 +110,122 @@ describe('FolderService.findFolder', () => {
   });
 });
 
+describe('FolderService.createFolder', () => {
+  function createService(options: {
+    createData?: unknown;
+    listedFolders?: typeof DIRECT_FOLDERS;
+    capture?: AxiosRequestConfig[];
+  } = {}): FolderService {
+    const capture = options.capture ?? [];
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        capture.push(c);
+        const url = c.url || '';
+        if (url.endsWith('/modules')) return { status: 200, data: { data: MODULES } };
+        if (url === '/api/v1/api-detail-folders' && c.method === 'post') {
+          return {
+            status: 200,
+            data: options.createData ?? {
+              success: true,
+              data: { id: 333, name: 'PDP 运营位', type: 'http', moduleId: 1, parentId: 0 },
+            },
+          };
+        }
+        if (url.endsWith('/projects/1/api-detail-folders')) {
+          return {
+            status: 200,
+            data: {
+              success: true,
+              data: options.listedFolders ?? [
+                ...DIRECT_FOLDERS,
+                { id: 333, name: 'PDP 运营位', type: 'http', moduleId: 1, parentId: 0 },
+              ],
+            },
+          };
+        }
+        return { status: 404, data: { errorMessage: 'not found' } };
+      },
+    } as unknown as AxiosInstance;
+
+    const http = new HttpClient(cfg, fake);
+    return new FolderService(
+      http,
+      new ProjectService(http),
+      new EndpointService(http),
+      new ImportExportService(http)
+    );
+  }
+
+  it('创建 HTTP 目录并通过直接目录列表回查', async () => {
+    const capture: AxiosRequestConfig[] = [];
+    const result = await createService({ capture }).createFolder({
+      name: ' PDP 运营位 ',
+      moduleId: 1,
+    });
+
+    const post = capture.find((request) => request.url === '/api/v1/api-detail-folders')!;
+    expect(post.headers).toMatchObject({ 'X-Project-Id': '1', 'X-Branch-Id': '0' });
+    expect(String(post.data)).toContain('name=PDP+%E8%BF%90%E8%90%A5%E4%BD%8D');
+    expect(String(post.data)).toContain('moduleId=1');
+    expect(String(post.data)).toContain('parentId=0');
+    expect(String(post.data)).toContain('type=http');
+    expect(result).toEqual({
+      projectId: '1',
+      moduleId: 1,
+      folderId: 333,
+      moduleName: 'ModA',
+      folderName: 'PDP 运营位',
+      parentId: 0,
+      folderPath: 'PDP 运营位',
+    });
+  });
+
+  it('支持通过 moduleName 解析模块', async () => {
+    const result = await createService().createFolder({ name: 'PDP 运营位', moduleName: 'ModA' });
+    expect(result.moduleId).toBe(1);
+  });
+
+  it.each([
+    [{ name: '  ', moduleId: 1 }, /目录名称/],
+    [{ name: 'A' }, /moduleId.*moduleName/],
+    [{ name: 'A', moduleId: 1, parentId: -1 }, /parentId/],
+    [{ name: 'A', moduleId: 1, parentId: 1.5 }, /parentId/],
+    [{ name: 'A', moduleId: 1, branchId: -1 }, /branchId/],
+    [{ name: 'A', moduleId: 1, branchId: 'x' }, /branchId/],
+  ] as const)('在请求前拒绝非法输入 %#', async (input, message) => {
+    await expect(createService().createFolder(input)).rejects.toThrowError(message);
+  });
+
+  it('创建响应没有正整数 ID 时失败', async () => {
+    await expect(
+      createService({ createData: { success: true, data: { id: 0 } } }).createFolder({
+        name: 'A',
+        moduleId: 1,
+      })
+    ).rejects.toThrowError(/folderId/);
+  });
+
+  it('回查找不到新目录时失败', async () => {
+    await expect(
+      createService({ listedFolders: DIRECT_FOLDERS }).createFolder({ name: 'A', moduleId: 1 })
+    ).rejects.toThrowError(/回查失败/);
+  });
+
+  it.each([
+    [{ id: 333, name: '错误名称', type: 'http', moduleId: 1, parentId: 0 }],
+    [{ id: 333, name: 'A', type: 'http', moduleId: 2, parentId: 0 }],
+    [{ id: 333, name: 'A', type: 'http', moduleId: 1, parentId: 9 }],
+    [{ id: 333, name: 'A', type: 'socket', moduleId: 1, parentId: 0 }],
+  ])('回查身份字段不一致时失败 %#', async (created) => {
+    await expect(
+      createService({
+        createData: { success: true, data: { id: 333 } },
+        listedFolders: [created],
+      }).createFolder({ name: 'A', moduleId: 1 })
+    ).rejects.toThrowError(/回查失败/);
+  });
+});
+
 describe('FolderService.removeFolder dryRun(子树统计)', () => {
   const APIS2 = [
     { id: 1, name: 'pa', method: 'get', path: '/p/a', folderId: 50 },

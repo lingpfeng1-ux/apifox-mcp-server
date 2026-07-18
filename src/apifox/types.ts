@@ -49,6 +49,19 @@ export interface FindFolderResult {
   folderName: string;
 }
 
+export interface CreateFolderInput {
+  name: string;
+  moduleId?: string | number;
+  moduleName?: string;
+  parentId?: number;
+  branchId?: string | number;
+}
+
+export interface CreateFolderResult extends FindFolderResult {
+  parentId: number;
+  folderPath: string;
+}
+
 export interface ImportSummary {
   /** 接口创建/更新数量 */
   endpointCreateCount: number;

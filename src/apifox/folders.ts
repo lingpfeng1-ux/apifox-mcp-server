@@ -13,7 +13,13 @@ import { ApifoxError } from '../errors';
 import { ProjectService } from './projects';
 import { EndpointService } from './endpoints';
 import { ImportExportService } from './importExport';
-import { ApiDetailFolder, FolderInfo, FindFolderResult } from './types';
+import {
+  ApiDetailFolder,
+  CreateFolderInput,
+  CreateFolderResult,
+  FolderInfo,
+  FindFolderResult,
+} from './types';
 
 export class FolderService {
   constructor(
@@ -79,6 +85,84 @@ export class FolderService {
       moduleName: module.name,
       folderName,
     };
+  }
+
+  /** 创建 HTTP 接口目录，并通过直接目录查询确认服务端已持久化。 */
+  async createFolder(input: CreateFolderInput, projectId?: string | number): Promise<CreateFolderResult> {
+    const pid = this.http.resolveProjectId(projectId);
+    const name = String(input.name ?? '').trim();
+    if (!name) throw new ApifoxError('目录名称不能为空');
+    if (input.moduleId == null && !String(input.moduleName ?? '').trim()) {
+      throw new ApifoxError('moduleId 与 moduleName 必须提供一个');
+    }
+
+    const parentId = input.parentId ?? 0;
+    if (!Number.isInteger(parentId) || parentId < 0) {
+      throw new ApifoxError('parentId 必须是非负整数');
+    }
+    const branchId = input.branchId ?? 0;
+    const branchNumber = Number(branchId);
+    if (!Number.isInteger(branchNumber) || branchNumber < 0 || String(branchId).trim() === '') {
+      throw new ApifoxError('branchId 必须是非负整数');
+    }
+
+    const modules = await this.projects.listModules(pid);
+    let module = input.moduleId == null
+      ? await this.projects.resolveModule(String(input.moduleName), pid)
+      : modules.find((candidate) => candidate.id === Number(input.moduleId));
+    if (!module) throw new ApifoxError(`未找到模块 ID「${input.moduleId}」`);
+
+    const response = await this.http.postForm<
+      ApiDetailFolder | { success?: boolean; data?: ApiDetailFolder }
+    >('/api/v1/api-detail-folders', {
+      name,
+      moduleId: module.id,
+      parentId,
+      type: 'http',
+    }, {
+      'X-Project-Id': pid,
+      'X-Branch-Id': String(branchNumber),
+    });
+    const created = 'data' in response && response.data ? response.data : response as ApiDetailFolder;
+    if (!Number.isInteger(created?.id) || created.id <= 0) {
+      throw new ApifoxError('目录创建未返回有效 folderId，可能创建失败');
+    }
+
+    const records = await this.listRawFolders(module.id, pid, branchNumber);
+    const verified = records.find((folder) => folder.id === created.id);
+    if (
+      !verified || verified.name !== name || verified.moduleId !== module.id ||
+      verified.parentId !== parentId || verified.type !== 'http'
+    ) {
+      throw new ApifoxError(
+        `目录创建回查失败：folderId=${created.id}, moduleId=${module.id}, parentId=${parentId}`
+      );
+    }
+    const httpFolders = records.filter((folder) => folder.id > 0 && folder.type === 'http');
+    const byId = new Map(httpFolders.map((folder) => [folder.id, folder]));
+    return {
+      projectId: pid,
+      moduleId: module.id,
+      folderId: verified.id,
+      moduleName: module.name,
+      folderName: verified.name,
+      parentId: verified.parentId,
+      folderPath: buildFolderPath(verified, byId),
+    };
+  }
+
+  private async listRawFolders(
+    moduleId: number,
+    projectId: string,
+    branchId: string | number
+  ): Promise<ApiDetailFolder[]> {
+    const response = await this.http.request<
+      ApiDetailFolder[] | { success?: boolean; data?: ApiDetailFolder[] }
+    >('get', `/api/v1/projects/${projectId}/api-detail-folders`, {
+      params: { moduleId },
+      headers: { 'X-Project-Id': projectId, 'X-Branch-Id': String(branchId) },
+    });
+    return Array.isArray(response) ? response : response.data ?? [];
   }
 
   /**
