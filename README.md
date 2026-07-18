@@ -39,7 +39,7 @@
 ### 写 / 删除
 | 工具 | 说明 |
 |---|---|
-| `apifox_create_endpoint` | 创建接口(可传 folderId 或 folderName+moduleName 自动定位目录;支持 parameters/requestBody/responses) |
+| `apifox_create_endpoint` | 创建接口(支持目标 moduleId，或 folderName+moduleName 自动定位;支持 parameters/requestBody/responses) |
 | `apifox_update_endpoint` | 更新接口(同样支持 folderName 移动目录) |
 | `apifox_delete_endpoint` | 删除接口(可选 `verify` 删除后回查) |
 | `apifox_create_folder` | 在指定模块创建空目录/子目录，返回并回查真实 folderId |

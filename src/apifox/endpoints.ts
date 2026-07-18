@@ -124,6 +124,7 @@ export class EndpointService {
       description: input.description || '',
       tags: input.tags || [],
     };
+    if (input.moduleId !== undefined) payload.moduleId = input.moduleId;
     if (input.parameters !== undefined) payload.parameters = input.parameters;
     if (input.requestBody !== undefined) payload.requestBody = input.requestBody;
     if (input.responses !== undefined) payload.responses = input.responses;

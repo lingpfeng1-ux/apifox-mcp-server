@@ -60,7 +60,7 @@ d('集成 smoke(真实 API)', () => {
     }
   });
 
-  writeIt('目录 create -> find -> move endpoint -> cleanup 闭环', async () => {
+  writeIt('目录 create -> find -> create endpoint in module -> cleanup 闭环', async () => {
     if (!MODULE_ID) throw new Error('APIFOX_TEST_MODULE_ID is required for folder smoke');
     const suffix = Date.now();
     const folderName = `__smoke_folder_${suffix}__`;
@@ -83,13 +83,15 @@ d('集成 smoke(真实 API)', () => {
           method: 'POST',
           path: `/__smoke_folder__/${suffix}`,
           description: 'folder smoke',
+          moduleId: MODULE_ID,
+          folderId,
         },
         PROJECT_ID
       );
       apiId = created.id;
-      await apifox.endpoints.update(apiId, { folderId }, PROJECT_ID);
       const moved = await apifox.endpoints.get(apiId, PROJECT_ID, true);
       expect(moved.folderId).toBe(folderId);
+      expect(moved.moduleId).toBe(MODULE_ID);
     } catch (error) {
       primaryError = error;
       throw error;

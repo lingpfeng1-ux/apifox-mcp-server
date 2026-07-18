@@ -49,16 +49,18 @@ describe('EndpointService 复杂字段透传', () => {
     return { svc: new EndpointService(new HttpClient(cfg, fake)), last: () => captured };
   }
 
-  it('create 透传 parameters/requestBody/responses', async () => {
+  it('create 透传 moduleId/parameters/requestBody/responses', async () => {
     const { svc, last } = captureClient();
     await svc.create({
       name: 'x',
       method: 'post',
       path: '/x',
+      moduleId: 6,
       parameters: { query: [{ name: 'q' }] },
       requestBody: { type: 'application/json' },
       responses: [{ code: 200 }],
     });
+    expect(last().moduleId).toBe(6);
     expect(last().parameters).toEqual({ query: [{ name: 'q' }] });
     expect(last().requestBody).toEqual({ type: 'application/json' });
     expect(last().responses).toEqual([{ code: 200 }]);

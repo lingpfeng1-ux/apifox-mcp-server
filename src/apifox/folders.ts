@@ -1,11 +1,8 @@
 /**
  * 目录能力。
  *
- * Apifox 的原生目录树端点(/api-tree、/api-tree-folders)对 personal token 不可用
- * (返回空 / 302),因此目录信息通过两段可用数据关联重建:
- *   1. export-openapi(按模块, addFoldersToTags) —— method+path -> 目录名(x-apifox-folder)
- *   2. http-apis?moduleId                       —— method+path -> folderId
- * 以 method+path 为连接键,得到 目录名 <-> folderId。
+ * 列表与创建使用当前 api-detail-folders 协议，支持空目录与创建后回查。
+ * 删除影响预览仍通过 export-openapi + http-apis 关联接口路径与 folderId。
  */
 
 import { HttpClient } from './http';

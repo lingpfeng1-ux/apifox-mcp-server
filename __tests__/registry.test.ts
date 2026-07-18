@@ -40,3 +40,23 @@ describe('apifox_create_folder registry', () => {
     );
   });
 });
+
+describe('apifox_create_endpoint target module', () => {
+  it('通过 moduleName 解析 moduleId 并与 folderId 一起创建', async () => {
+    const create = vi.fn().mockResolvedValue({ id: 1 });
+    const findFolder = vi.fn().mockResolvedValue({ folderId: 333 });
+    const resolveModule = vi.fn().mockResolvedValue({ id: 8219426 });
+    const tool = toolMap.get('apifox_create_endpoint')!;
+    expect(tool.inputSchema.properties).toHaveProperty('moduleId');
+
+    await tool.handler(
+      { endpoints: { create }, folders: { findFolder }, projects: { resolveModule } } as any,
+      { name: 'x', method: 'POST', path: '/x', folderName: 'PDP 运营位', moduleName: '官网 H5' }
+    );
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ folderId: 333, moduleId: 8219426 }),
+      undefined
+    );
+  });
+});

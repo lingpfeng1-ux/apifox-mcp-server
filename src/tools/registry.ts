@@ -149,7 +149,7 @@ export const tools: ToolDef[] = [
   },
   {
     name: 'apifox_create_endpoint',
-    description: '创建新接口。可传 folderId,或传 folderName(+moduleName)由服务自动解析 folderId。',
+    description: '创建新接口。支持目标 moduleId；也可传 folderName(+moduleName)自动解析目录与模块。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -157,6 +157,7 @@ export const tools: ToolDef[] = [
         method: { type: 'string', description: 'HTTP 方法', enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
         path: { type: 'string', description: '接口路径,如 /api/users' },
         folderId: { type: 'number', description: '所属目录 ID(已知时直接传)' },
+        moduleId: { type: ['string', 'number'], description: '所属模块 ID；跨模块创建时必须传或通过 moduleName 解析' },
         folderName: { type: 'string', description: '目录名(替代 folderId,需配合 moduleName 自动解析)' },
         moduleName: { type: 'string', description: '模块名(配合 folderName 使用)' },
         description: { type: 'string', description: '接口描述' },
@@ -173,12 +174,14 @@ export const tools: ToolDef[] = [
     },
     handler: async (apifox, args) => {
       const folderId = await resolveFolderId(apifox, args);
+      const moduleId = await resolveModuleId(apifox, args);
       return apifox.endpoints.create(
         {
           name: args.name,
           method: args.method,
           path: args.path,
           folderId,
+          moduleId,
           description: args.description,
           tags: args.tags,
           parameters: args.parameters,

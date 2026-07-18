@@ -78,6 +78,8 @@ export interface EndpointInput {
   method: string;
   path: string;
   folderId?: number;
+  /** 所属模块 ID；在指定模块创建接口时与目标 folderId 一起传入 */
+  moduleId?: string | number;
   description?: string;
   tags?: string[];
   status?: string;

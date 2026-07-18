@@ -39,7 +39,7 @@ Every tool accepts an optional `projectId` to override the default project.
 ### Write / Delete
 | Tool | Description |
 |---|---|
-| `apifox_create_endpoint` | Create endpoint (folderId or folderName+moduleName auto-resolve; supports parameters/requestBody/responses) |
+| `apifox_create_endpoint` | Create endpoint in a target module (moduleId or folderName+moduleName auto-resolve; supports parameters/requestBody/responses) |
 | `apifox_update_endpoint` | Update endpoint (folderName supported to move folder) |
 | `apifox_delete_endpoint` | Delete endpoint (optional `verify` re-check) |
 | `apifox_create_folder` | Create an empty/nested folder in a module and verify its real folderId |

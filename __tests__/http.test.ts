@@ -10,7 +10,6 @@ const baseConfig: AppConfig = {
   apiVersion: '2024-03-28',
 };
 
-/** 构造注入 fake axios 实例的 HttpClient,实例直接返回给定的 {status,data} */
 it('postForm encodes fields and merges caller headers', async () => {
   let captured: AxiosRequestConfig | undefined;
   const fake = {
@@ -38,6 +37,7 @@ it('postForm encodes fields and merges caller headers', async () => {
   expect(String(captured?.data)).toContain('moduleId=8219426');
 });
 
+/** 构造注入 fake axios 实例的 HttpClient,实例直接返回给定的 {status,data} */
 function clientReturning(status: number, data: unknown, cfgOverride: Partial<AppConfig> = {}): HttpClient {
   const fake = {
     request: async () => ({ status, data }),
