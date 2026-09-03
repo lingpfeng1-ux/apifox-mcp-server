@@ -45,7 +45,49 @@ d('集成 smoke(真实 API)', () => {
     expect(Array.isArray(e)).toBe(true);
   });
 
+  it('list_schemas and get_schema by id are usable', async () => {
+    const schemas = await apifox.schemas.list(PROJECT_ID, { limit: 1 });
+    expect(Array.isArray(schemas)).toBe(true);
+    if (schemas.length === 0) return;
+
+    const detail = await apifox.schemas.get(schemas[0].id, PROJECT_ID);
+    expect(detail.id).toBe(schemas[0].id);
+    expect(detail.jsonSchema).toBeDefined();
+  });
+
   const writeIt = RUN_WRITE ? it : it.skip;
+  writeIt('schema create -> update -> delete cleanup', async () => {
+    const name = `__smoke_schema_${Date.now()}__`;
+    let schemaId: number | undefined;
+    try {
+      const created = await apifox.schemas.upsert(name, {
+        type: 'object',
+        properties: { before: { type: 'string' } },
+        required: ['before'],
+      }, PROJECT_ID);
+      schemaId = created.id;
+      expect(schemaId).toBeDefined();
+
+      const updated = await apifox.schemas.update(schemaId!, {
+        type: 'object',
+        properties: { after: { type: 'integer' } },
+        required: ['after'],
+      }, PROJECT_ID, undefined, true);
+      expect(updated.id).toBe(schemaId);
+      expect(updated.jsonSchema).toEqual({
+        type: 'object',
+        properties: { after: { type: 'integer' } },
+        required: ['after'],
+      });
+
+      await apifox.schemas.remove(schemaId, PROJECT_ID);
+      schemaId = undefined;
+      await expect(apifox.schemas.get(created.id!, PROJECT_ID)).rejects.toThrow();
+    } finally {
+      if (schemaId) await apifox.schemas.remove(schemaId, PROJECT_ID);
+    }
+  });
+
   writeIt('接口 CRUD(create -> update -> delete)闭环', async () => {
     const created = await apifox.endpoints.create(
       { name: '__smoke_crud__', method: 'POST', path: '/__smoke_crud__/ping', description: 'smoke' },

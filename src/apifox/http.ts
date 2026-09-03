@@ -18,9 +18,11 @@ import { ApifoxError } from '../errors';
 export class HttpClient {
   private readonly http: AxiosInstance;
   private readonly defaultProjectId?: string;
+  private readonly defaultBranchId?: string;
 
   constructor(config: AppConfig, instance?: AxiosInstance) {
     this.defaultProjectId = config.defaultProjectId;
+    this.defaultBranchId = config.defaultBranchId;
     this.http =
       instance ??
       axios.create({
@@ -51,6 +53,15 @@ export class HttpClient {
     throw new ApifoxError(
       'projectId 未指定:请在调用参数中传入 projectId,或通过启动参数 --project / 环境变量 APIFOX_PROJECT_ID 配置默认项目'
     );
+  }
+
+  /** Resolve branch ID: explicit override > configured default > environment > 0. */
+  resolveBranchId(override?: string | number): string {
+    const explicit =
+      override !== undefined && override !== null && String(override).trim() !== ''
+        ? String(override).trim()
+        : '';
+    return explicit || this.defaultBranchId || process.env.APIFOX_BRANCH_ID || '0';
   }
 
   async request<T = any>(method: string, path: string, opts: AxiosRequestConfig = {}): Promise<T> {
@@ -99,8 +110,8 @@ export class HttpClient {
     return data as T;
   }
 
-  get<T = any>(path: string, params?: Record<string, any>): Promise<T> {
-    return this.request<T>('get', path, { params });
+  get<T = any>(path: string, params?: Record<string, any>, headers?: Record<string, string>): Promise<T> {
+    return this.request<T>('get', path, { params, headers });
   }
 
   post<T = any>(path: string, body?: unknown): Promise<T> {
@@ -109,11 +120,14 @@ export class HttpClient {
 
   postForm<T = any>(
     path: string,
-    body: Record<string, string | number>,
+    body: Record<string, unknown>,
     headers: Record<string, string> = {}
   ): Promise<T> {
     const data = new URLSearchParams();
-    for (const [key, value] of Object.entries(body)) data.set(key, String(value));
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined) continue;
+      data.set(key, value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''));
+    }
     return this.request<T>('post', path, {
       data,
       headers: {
@@ -127,7 +141,26 @@ export class HttpClient {
     return this.request<T>('put', path, { data: body });
   }
 
-  delete<T = any>(path: string): Promise<T> {
-    return this.request<T>('delete', path);
+  putForm<T = any>(
+    path: string,
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {}
+  ): Promise<T> {
+    const data = new URLSearchParams();
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined) continue;
+      data.set(key, value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''));
+    }
+    return this.request<T>('put', path, {
+      data,
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        ...headers,
+      },
+    });
+  }
+
+  delete<T = any>(path: string, headers?: Record<string, string>): Promise<T> {
+    return this.request<T>('delete', path, headers ? { headers } : undefined);
   }
 }

@@ -181,7 +181,7 @@ apifox_import_openapi({
 本服务用 Apifox 个人访问令牌(`afxp_`)调用其 REST API。token 对部分端点有权限边界,本服务据此做了适配:
 
 - **目录**:`list_folders`/`find_folder` 直接调用 `api-detail-folders`,可看到空目录;`create_folder` 用 form-urlencoded 创建后按 `id/name/moduleId/parentId/type` 回查;删目录用 `delete_folder`。
-- **数据模型**:`data-schemas` 写端点对 token 返回 302,因此创建/改字段统一走 `import_openapi`;删除走全局端点 `DELETE /api/v1/api-schemas/{id}`(带 `X-Project-Id`)。
+- **数据模型**:`data-schemas` 用于列表:按 ID 详情、更新、删除使用 `api-schemas` 原生端点。创建仍使用 `import_openapi` 以支持 `components.schemas` 与 `$ref`:
 - **失效端点不静默**:302 / 空响应会被识别为"端点不可用"并抛明确错误。
 
 > 详细的端点可用性矩阵与实现原理见 [`docs/功能与实现方案.md`](./docs/功能与实现方案.md)。

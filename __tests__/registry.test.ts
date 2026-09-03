@@ -60,3 +60,22 @@ describe('apifox_create_endpoint target module', () => {
     );
   });
 });
+
+
+describe('??????? MCP schema', () => {
+  it('parameters/requestBody/responses ??????????? string/Array', () => {
+    for (const name of ['apifox_create_endpoint', 'apifox_update_endpoint']) {
+      const tool = toolMap.get(name)!;
+      const props = tool.inputSchema.properties as any;
+      expect(props.parameters.properties).toHaveProperty('query');
+      expect(props.parameters.properties.query.items.properties).toHaveProperty('name');
+      expect(props.requestBody.properties).toHaveProperty('jsonSchema');
+      expect(props.responses.type).toBe('array');
+      expect(props.responses.items.properties).toHaveProperty('code');
+      expect(props.responses.items.properties).toHaveProperty('jsonSchema');
+      expect(props).toHaveProperty('responseExamples');
+      expect(props).toHaveProperty('commonParameters');
+      expect(props).toHaveProperty('securityScheme');
+    }
+  });
+});

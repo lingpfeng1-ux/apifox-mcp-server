@@ -182,7 +182,7 @@ apifox_import_openapi({
 This server calls the Apifox REST API with a personal access token (`afxp_`). The token has permission boundaries on some endpoints, handled as follows:
 
 - **Folders**: `list_folders`/`find_folder` use `api-detail-folders` directly and include empty folders; `create_folder` posts form data and verifies `id/name/moduleId/parentId/type`; delete with `delete_folder`.
-- **Data models**: `data-schemas` write endpoints return 302, so create/edit go through `import_openapi`; delete uses the global `DELETE /api/v1/api-schemas/{id}` (with `X-Project-Id`).
+- **Data models**: `data-schemas` is used for listing; ID detail/update/delete use native `api-schemas` endpoints. Creation remains on `import_openapi` to support `components.schemas` and `$ref`.
 - **No silent failure**: 302 / empty responses are detected and raised as explicit errors.
 
 > See [`docs/功能与实现方案.md`](./docs/功能与实现方案.md) for the full endpoint-availability matrix and implementation details.

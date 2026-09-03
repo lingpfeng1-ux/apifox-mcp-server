@@ -28,6 +28,10 @@ function svcReturning(data: unknown[], capture?: (c: AxiosRequestConfig) => void
   const fake = {
     request: async (c: AxiosRequestConfig) => {
       capture?.(c);
+      if ((c.url || '').includes('/api/v1/api-schemas/')) {
+        const id = Number((c.url || '').split('/').pop());
+        return { status: 200, data: { data: data.find((item) => item.id === id) } };
+      }
       return { status: 200, data: { data } };
     },
   } as unknown as AxiosInstance;
@@ -137,18 +141,20 @@ describe('SchemaService.upsert / update', () => {
         }
         if (method === 'put') {
           putUrl = url; putHeaders = c.headers; putBody = c.data;
-          return { status: 200, data: { data: { id: 2, name: 'UserResp', jsonSchema: c.data.jsonSchema } } };
+          const form = new URLSearchParams(String(c.data));
+          return { status: 200, data: { data: { id: 2, name: 'UserResp', jsonSchema: JSON.parse(form.get('jsonSchema') || '{}') } } };
         }
         return { status: 404, data: { errorMessage: 'x' } };
       },
     } as unknown as AxiosInstance;
     const svc = schemaService(fake);
-    const r = await svc.update(2, { type: 'object', properties: { id: { type: 'integer' } } }, 1);
+    const r = await svc.update(2, { type: 'object', properties: { id: { type: 'integer' } } }, 1, undefined, false);
     expect(putUrl).toBe('/api/v1/api-schemas/2');     // 精确到 id=2,非按名
-    expect(putHeaders['X-Project-Id']).toBe('1');
-    expect(putBody.jsonSchema).toEqual({ type: 'object', properties: { id: { type: 'integer' } } });
+    expect(putHeaders).toMatchObject({ 'X-Project-Id': '1', 'X-Branch-Id': '0' });
+    const form = new URLSearchParams(String(putBody));
+    expect(JSON.parse(form.get('jsonSchema') || '{}')).toEqual({ type: 'object', properties: { id: { type: 'integer' } } });
     // body 最小化:只有 name + jsonSchema,不带 creatorId/createdAt 等
-    expect(Object.keys(putBody).sort()).toEqual(['jsonSchema', 'name']);
+    expect([...form.keys()].sort()).toEqual(['jsonSchema', 'name']);
     expect(r.id).toBe(2);
   });
 
@@ -159,5 +165,46 @@ describe('SchemaService.upsert / update', () => {
     ];
     const svc = svcReturning(dup);
     await expect(svc.update('Dup', { type: 'object' })).rejects.toThrowError(/请改用 id 精确指定/);
+  });
+});
+
+
+describe('SchemaService ???? schema ????', () => {
+  it('??? ID ?? GET api-schemas/{id} ??????', async () => {
+    let captured: AxiosRequestConfig | undefined;
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        captured = c;
+        return { status: 200, data: { data: { id: 2, name: 'UserResp', jsonSchema: '{"type":"object"}' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new SchemaService(new HttpClient(cfg, fake), new ImportExportService(new HttpClient(cfg, fake)));
+    const result = await svc.get(2, 1, 7);
+    expect(captured?.url).toBe('/api/v1/api-schemas/2');
+    expect(captured?.headers).toMatchObject({ 'X-Project-Id': '1', 'X-Branch-Id': '7' });
+    expect(result.jsonSchema).toEqual({ type: 'object' });
+  });
+});
+
+
+describe('SchemaService ???????', () => {
+  it('update ??????? jsonSchema', async () => {
+    const requests: AxiosRequestConfig[] = [];
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        requests.push(c);
+        const method = (c.method || 'get').toLowerCase();
+        if (method === 'get' && (c.url || '').endsWith('/data-schemas')) {
+          return { status: 200, data: { data: [{ id: 2, name: 'UserResp' }] } };
+        }
+        if (method === 'put') {
+          return { status: 200, data: { data: { id: 2, name: 'UserResp' } } };
+        }
+        return { status: 200, data: { data: { id: 2, name: 'UserResp', jsonSchema: '{"type":"object"}' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = schemaService(fake);
+    await expect(svc.update(2, { type: 'object' }, 1)).resolves.toMatchObject({ id: 2, jsonSchema: { type: 'object' } });
+    expect(requests.map((r) => r.method?.toLowerCase())).toEqual(['get', 'put', 'get']);
   });
 });

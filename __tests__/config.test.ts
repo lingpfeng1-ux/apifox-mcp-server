@@ -31,3 +31,11 @@ describe('parseConfig', () => {
     expect(() => parseConfig([], {} as NodeJS.ProcessEnv)).toThrow(ApifoxError);
   });
 });
+
+
+describe('parseConfig branchId', () => {
+  it('?? --branch ? APIFOX_BRANCH_ID', () => {
+    expect(parseConfig(['--branch', '12'], { APIFOX_ACCESS_TOKEN: 'tok' }).defaultBranchId).toBe('12');
+    expect(parseConfig([], { APIFOX_ACCESS_TOKEN: 'tok', APIFOX_BRANCH_ID: '13' }).defaultBranchId).toBe('13');
+  });
+});

@@ -19,6 +19,67 @@ const projectIdProp = {
   description: '项目 ID,可选。覆盖启动参数 --project / 环境变量 APIFOX_PROJECT_ID 指定的默认项目',
 };
 
+// Structured MCP schemas for the native Apifox api-details model.
+const schemaNode = {
+  type: 'object',
+  description: 'JSON Schema \u8282\u70b9,\u652f\u6301 type/format/description/required/default/enum/example/properties/items \u7b49\u5b57\u6bb5',
+  properties: {
+    type: { type: 'string' }, format: { type: 'string' }, description: { type: 'string' },
+    required: { type: ['boolean', 'array'] }, default: {}, enum: { type: 'array' }, example: {},
+    properties: { type: 'object', additionalProperties: true }, items: { type: 'object', additionalProperties: true },
+    additionalProperties: {},
+  }, additionalProperties: true,
+};
+const parameterItem = {
+  type: 'object',
+  properties: {
+    id: { type: ['string', 'number'] }, name: { type: 'string' }, in: { type: 'string', enum: ['path', 'query', 'header', 'cookie'] },
+    type: { type: 'string' }, required: { type: 'boolean' }, enable: { type: 'boolean' },
+    description: { type: 'string' }, example: {}, sampleValue: {}, default: {}, fixedValue: {}, schema: schemaNode,
+  }, additionalProperties: true,
+};
+const endpointComplexProperties = {
+  parameters: { type: 'object', properties: {
+    path: { type: 'array', items: parameterItem }, query: { type: 'array', items: parameterItem },
+    header: { type: 'array', items: parameterItem }, cookie: { type: 'array', items: parameterItem },
+  }, additionalProperties: true },
+  commonParameters: { type: 'array', items: parameterItem },
+  requestBody: { type: 'object', properties: {
+    type: { type: 'string' }, required: { type: 'boolean' }, description: { type: 'string' },
+    contentType: { type: 'string' }, mediaType: { type: 'string' }, parameters: { type: 'array', items: parameterItem },
+    jsonSchema: schemaNode, example: {}, examples: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  }, additionalProperties: true },
+  responses: { type: 'array', description: '\u54cd\u5e94\u5b9a\u4e49\u6570\u7ec4,\u6bcf\u9879\u5bf9\u5e94\u4e00\u4e2a HTTP \u72b6\u6001\u7801', items: { type: 'object', properties: {
+    id: { type: ['string', 'number'] }, code: { type: ['string', 'number'] }, name: { type: 'string' }, description: { type: 'string' },
+    headers: { type: 'array', items: parameterItem }, jsonSchema: schemaNode, itemSchema: schemaNode, example: {},
+    examples: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  }, additionalProperties: true } },
+  responseChildren: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  responseExamples: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  commonResponseStatus: { type: 'array', items: { type: ['string', 'number'] } },
+  auth: { type: 'object', additionalProperties: true }, securityScheme: { type: 'object', additionalProperties: true },
+  advancedSettings: { type: 'object', additionalProperties: true }, mockScript: { type: 'object', additionalProperties: true },
+  codeSamples: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  preProcessors: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  postProcessors: { type: 'array', items: { type: 'object', additionalProperties: true } },
+  inheritPreProcessors: { type: 'boolean' }, inheritPostProcessors: { type: 'boolean' },
+  customApiFields: { type: 'object', additionalProperties: true },
+  branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0,\u5bf9\u5e94\u8bf7\u6c42\u5934 X-Branch-Id' },
+  verify: { type: 'boolean', description: '\u5199\u5165\u540e\u56de\u8bfb\u6821\u9a8c,\u9ed8\u8ba4 true,\u4ec5\u5728\u786e\u9700\u8df3\u8fc7\u65f6\u8bbe\u4e3a false' },
+};
+
+function endpointInput(args: Record<string, any>, folderId?: number, moduleId?: string | number): any {
+  const keys = ['name', 'method', 'path', 'description', 'tags', 'status', 'parameters', 'commonParameters', 'requestBody',
+    'responses', 'responseChildren', 'responseExamples', 'commonResponseStatus', 'auth', 'securityScheme', 'advancedSettings',
+    'mockScript', 'codeSamples', 'preProcessors', 'postProcessors', 'inheritPreProcessors', 'inheritPostProcessors',
+    'customApiFields', 'branchId', 'verify'];
+  const input: Record<string, any> = {};
+  for (const key of keys) if (args[key] !== undefined) input[key] = args[key];
+  if (folderId !== undefined) input.folderId = folderId;
+  if (moduleId !== undefined) input.moduleId = moduleId;
+  return input;
+}
+
 export const tools: ToolDef[] = [
   {
     name: 'apifox_get_project',
@@ -92,12 +153,13 @@ export const tools: ToolDef[] = [
       properties: {
         moduleId: { type: ['string', 'number'], description: '模块 ID,可选' },
         moduleName: { type: 'string', description: '模块名,可选(替代 moduleId,自动解析)' },
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
         projectId: projectIdProp,
       },
     },
     handler: async (apifox, args) => {
       const moduleId = await resolveModuleId(apifox, args);
-      return apifox.endpoints.list(args.projectId, moduleId);
+      return apifox.endpoints.list(args.projectId, moduleId, args.branchId);
     },
   },
   {
@@ -115,6 +177,7 @@ export const tools: ToolDef[] = [
         moduleId: { type: ['string', 'number'], description: '模块 ID,可选' },
         moduleName: { type: 'string', description: '模块名,可选(替代 moduleId,自动解析)' },
         limit: { type: 'number', description: '最多返回条数,默认 20,最大 100' },
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
         projectId: projectIdProp,
       },
     },
@@ -126,7 +189,7 @@ export const tools: ToolDef[] = [
         folderId: args.folderId,
         moduleId,
         limit: args.limit,
-      });
+      }, args.branchId);
     },
   },
   {
@@ -141,11 +204,12 @@ export const tools: ToolDef[] = [
       properties: {
         apiId: { type: 'number', description: '接口 ID' },
         raw: { type: 'boolean', description: '是否返回全量原始字段,默认 false(精简)' },
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
         projectId: projectIdProp,
       },
       required: ['apiId'],
     },
-    handler: (apifox, args) => apifox.endpoints.get(args.apiId, args.projectId, args.raw === true),
+    handler: (apifox, args) => apifox.endpoints.get(args.apiId, args.projectId, args.raw === true, args.branchId),
   },
   {
     name: 'apifox_create_endpoint',
@@ -153,22 +217,13 @@ export const tools: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: '接口名称' },
-        method: { type: 'string', description: 'HTTP 方法', enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
-        path: { type: 'string', description: '接口路径,如 /api/users' },
-        folderId: { type: 'number', description: '所属目录 ID(已知时直接传)' },
-        moduleId: { type: ['string', 'number'], description: '所属模块 ID；跨模块创建时必须传或通过 moduleName 解析' },
-        folderName: { type: 'string', description: '目录名(替代 folderId,需配合 moduleName 自动解析)' },
-        moduleName: { type: 'string', description: '模块名(配合 folderName 使用)' },
-        description: { type: 'string', description: '接口描述' },
-        tags: { type: 'array', items: { type: 'string' }, description: '标签列表' },
-        parameters: {
-          type: 'object',
-          description: '参数对象 { path, query, header, cookie }(各为参数数组),原样传 Apifox 结构',
-        },
-        requestBody: { type: 'object', description: '请求体结构(原样传 Apifox 结构)' },
-        responses: { type: 'array', description: '响应定义数组(原样传 Apifox 结构)' },
-        projectId: projectIdProp,
+        name: { type: 'string', description: '\u63a5\u53e3\u540d\u79f0' },
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
+        path: { type: 'string', description: '\u63a5\u53e3\u8def\u5f84,\u4f8b\u5982 /api/users' },
+        folderId: { type: 'number' }, moduleId: { type: ['string', 'number'] },
+        folderName: { type: 'string' }, moduleName: { type: 'string' }, description: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+        ...endpointComplexProperties, projectId: projectIdProp,
       },
       required: ['name', 'method', 'path'],
     },
@@ -176,18 +231,7 @@ export const tools: ToolDef[] = [
       const folderId = await resolveFolderId(apifox, args);
       const moduleId = await resolveModuleId(apifox, args);
       return apifox.endpoints.create(
-        {
-          name: args.name,
-          method: args.method,
-          path: args.path,
-          folderId,
-          moduleId,
-          description: args.description,
-          tags: args.tags,
-          parameters: args.parameters,
-          requestBody: args.requestBody,
-          responses: args.responses,
-        },
+        endpointInput(args, folderId, moduleId),
         args.projectId
       );
     },
@@ -201,21 +245,10 @@ export const tools: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        apiId: { type: 'number', description: '接口 ID' },
-        name: { type: 'string', description: '接口名称' },
-        method: { type: 'string', description: 'HTTP 方法' },
-        path: { type: 'string', description: '接口路径' },
-        description: { type: 'string', description: '接口描述' },
-        folderId: { type: 'number', description: '移动到的目录 ID(可选)' },
-        folderName: { type: 'string', description: '移动到的目录名(替代 folderId,需配合 moduleName)' },
-        moduleName: { type: 'string', description: '模块名(配合 folderName 使用)' },
-        parameters: {
-          type: 'object',
-          description: '参数对象 { path, query, header, cookie },原样传 Apifox 结构',
-        },
-        requestBody: { type: 'object', description: '请求体结构(原样传 Apifox 结构)' },
-        responses: { type: 'array', description: '响应定义数组(原样传 Apifox 结构)' },
-        projectId: projectIdProp,
+        apiId: { type: 'number' }, name: { type: 'string' }, method: { type: 'string' }, path: { type: 'string' },
+        description: { type: 'string' }, folderId: { type: 'number' }, folderName: { type: 'string' }, moduleName: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } }, status: { type: 'string' },
+        ...endpointComplexProperties, projectId: projectIdProp,
       },
       required: ['apiId'],
     },
@@ -223,16 +256,7 @@ export const tools: ToolDef[] = [
       const folderId = await resolveFolderId(apifox, args);
       return apifox.endpoints.update(
         args.apiId,
-        {
-          name: args.name,
-          method: args.method,
-          path: args.path,
-          description: args.description,
-          ...(folderId !== undefined ? { folderId } : {}),
-          parameters: args.parameters,
-          requestBody: args.requestBody,
-          responses: args.responses,
-        },
+        endpointInput(args, folderId),
         args.projectId
       );
     },
@@ -246,10 +270,11 @@ export const tools: ToolDef[] = [
         apiId: { type: 'number', description: '接口 ID' },
         verify: { type: 'boolean', description: '删除后是否回查确认,默认 false' },
         projectId: projectIdProp,
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
       },
       required: ['apiId'],
     },
-    handler: (apifox, args) => apifox.endpoints.remove(args.apiId, args.projectId, args.verify === true),
+    handler: (apifox, args) => apifox.endpoints.remove(args.apiId, args.projectId, args.verify === true, args.branchId),
   },
   {
     name: 'apifox_import_openapi',
@@ -319,6 +344,7 @@ export const tools: ToolDef[] = [
         moduleId: { type: ['string', 'number'], description: '模块 ID,可选,按模块过滤' },
         moduleName: { type: 'string', description: '模块名,可选(替代 moduleId,自动解析)' },
         limit: { type: 'number', description: '最多返回条数,默认 50,最大 200' },
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
         projectId: projectIdProp,
       },
     },
@@ -328,6 +354,7 @@ export const tools: ToolDef[] = [
         keyword: args.keyword,
         moduleId,
         limit: args.limit,
+        branchId: args.branchId,
       });
     },
   },
@@ -340,11 +367,12 @@ export const tools: ToolDef[] = [
       type: 'object',
       properties: {
         idOrName: { type: ['number', 'string'], description: '数据模型 ID 或名称' },
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
         projectId: projectIdProp,
       },
       required: ['idOrName'],
     },
-    handler: (apifox, args) => apifox.schemas.get(args.idOrName, args.projectId),
+    handler: (apifox, args) => apifox.schemas.get(args.idOrName, args.projectId, args.branchId),
   },
   {
     name: 'apifox_create_schema',
@@ -375,11 +403,13 @@ export const tools: ToolDef[] = [
       properties: {
         idOrName: { type: ['number', 'string'], description: '数据模型 ID(优先,精确)或名称' },
         jsonSchema: { type: 'object', description: '完整的新 JSON Schema 定义' },
+        branchId: { type: ['string', 'number'], description: '\u5206\u652f ID,\u9ed8\u8ba4 0' },
+        verify: { type: 'boolean', description: '\u5199\u5165\u540e\u56de\u8bfb\u6821\u9a8c,\u9ed8\u8ba4 true' },
         projectId: projectIdProp,
       },
       required: ['idOrName', 'jsonSchema'],
     },
-    handler: (apifox, args) => apifox.schemas.update(args.idOrName, args.jsonSchema, args.projectId),
+    handler: (apifox, args) => apifox.schemas.update(args.idOrName, args.jsonSchema, args.projectId, args.branchId, args.verify !== false),
   },
   {
     name: 'apifox_delete_schema',

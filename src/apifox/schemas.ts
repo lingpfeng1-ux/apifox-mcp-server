@@ -3,8 +3,8 @@
  *
  * 端点说明(personal token 实测 + 逆向 Apifox 客户端):
  *  - GET  /api/v1/projects/{id}/data-schemas        可用(读模型列表)
- *  - POST/PUT/PATCH /api/v1/projects/{id}/data-schemas  302 不可用
- *  - DELETE /api/v1/api-schemas/{id}                可用(全局端点,需带 X-Project-Id header)
+ *  - GET  /api/v1/api-schemas/{id}              exact detail by schema ID
+ *  - PUT  /api/v1/api-schemas/{id}              form update by schema ID
  * 创建/更新模型请用 import_openapi(components.schemas + schemaOverwriteMode)。
  *
  * 上下文优化:list 默认只返回索引字段(id/name/folderId),不带 jsonSchema;
@@ -39,6 +39,15 @@ export interface ListSchemasParams {
   keyword?: string;
   /** 最多返回条数,默认 50,最大 200 */
   limit?: number;
+  /** Apifox branch ID, defaults to 0. */
+  branchId?: string | number;
+}
+
+function normalizeSchema(schema: DataSchema): DataSchema {
+  if (typeof schema.jsonSchema === 'string') {
+    try { return { ...schema, jsonSchema: JSON.parse(schema.jsonSchema) }; } catch { /* keep raw value */ }
+  }
+  return schema;
 }
 
 export class SchemaService {
@@ -48,13 +57,15 @@ export class SchemaService {
   ) {}
 
   /** 拉取项目全部数据模型(完整,含 jsonSchema;内部用) */
-  private async fetchAll(projectId?: string | number, moduleId?: string | number): Promise<DataSchema[]> {
+  private async fetchAll(projectId?: string | number, moduleId?: string | number, branchId?: string | number): Promise<DataSchema[]> {
     const pid = this.http.resolveProjectId(projectId);
     const params: Record<string, any> = {};
     if (moduleId !== undefined && moduleId !== null && String(moduleId).trim() !== '') {
       params.moduleId = moduleId;
     }
-    const body = await this.http.get(`/api/v1/projects/${pid}/data-schemas`, params);
+    const body = await this.http.get(`/api/v1/projects/${pid}/data-schemas`, params, {
+      'X-Branch-Id': this.http.resolveBranchId(branchId),
+    });
     return (body?.data ?? body) as DataSchema[];
   }
 
@@ -64,7 +75,7 @@ export class SchemaService {
    * 需要某个模型的完整结构时用 get()。
    */
   async list(projectId?: string | number, params: ListSchemasParams = {}): Promise<SchemaIndex[]> {
-    const all = await this.fetchAll(projectId, params.moduleId);
+    const all = await this.fetchAll(projectId, params.moduleId, params.branchId);
     const keyword = params.keyword?.toLowerCase();
     const limit = Math.min(params.limit ?? 50, 200);
 
@@ -85,17 +96,28 @@ export class SchemaService {
    * 取单个数据模型的完整结构(含 jsonSchema),按 id 或名称定位。
    * 改模型流程:get() 拿 jsonSchema -> 改 -> import_openapi(schemaOverwriteMode="name")。
    */
-  async get(idOrName: number | string, projectId?: string | number): Promise<DataSchema> {
-    const all = await this.fetchAll(projectId);
-    const found =
-      typeof idOrName === 'number' || /^\d+$/.test(String(idOrName))
-        ? all.find((s) => s.id === Number(idOrName))
-        : all.find((s) => s.name === idOrName) ??
-          all.find((s) => s.name?.toLowerCase() === String(idOrName).toLowerCase());
-    if (!found) {
-      throw new ApifoxError(`未找到数据模型「${idOrName}」`, { endpoint: 'data-schemas' });
+  async get(idOrName: number | string, projectId?: string | number, branchId?: string | number): Promise<DataSchema> {
+    const isId = typeof idOrName === 'number' || /^\d+$/.test(String(idOrName));
+    if (isId) {
+      const pid = this.http.resolveProjectId(projectId);
+      const body = await this.http.get(`/api/v1/api-schemas/${Number(idOrName)}`, undefined, {
+        'X-Project-Id': pid,
+        'X-Branch-Id': this.http.resolveBranchId(branchId),
+      });
+      const schema = (body?.data ?? body) as DataSchema;
+      if (!schema || schema.id == null) {
+        throw new ApifoxError(`\u672a\u627e\u5230\u6570\u636e\u6a21\u578b\u300c${idOrName}\u300d`, { endpoint: 'api-schemas' });
+      }
+      return normalizeSchema(schema);
     }
-    return found;
+
+    const all = await this.fetchAll(projectId, undefined, branchId);
+    const found = all.find((s) => s.name === idOrName) ??
+      all.find((s) => s.name?.toLowerCase() === String(idOrName).toLowerCase());
+    if (!found) {
+      throw new ApifoxError(`\u672a\u627e\u5230\u6570\u636e\u6a21\u578b\u300c${idOrName}\u300d`, { endpoint: 'data-schemas' });
+    }
+    return normalizeSchema(found);
   }
 
   /**
@@ -147,9 +169,9 @@ export class SchemaService {
    * 传名称且存在多个同名时,抛错并列出各 id/moduleId,要求改用 id 指定。
    * jsonSchema 为完整新结构。PUT 是 merge 语义:只传 name+jsonSchema,folderId/description 等保留。
    */
-  async update(idOrName: number | string, jsonSchema: unknown, projectId?: string | number): Promise<DataSchema> {
+  async update(idOrName: number | string, jsonSchema: unknown, projectId?: string | number, branchId?: string | number, verify = true): Promise<DataSchema> {
     const pid = this.http.resolveProjectId(projectId);
-    const all = await this.fetchAll(projectId);
+    const all = await this.fetchAll(projectId, undefined, branchId);
     const isId = typeof idOrName === 'number' || /^\d+$/.test(String(idOrName));
 
     let target: DataSchema | undefined;
@@ -174,11 +196,22 @@ export class SchemaService {
 
     // 只传必要字段:PUT 是 merge 语义,未传字段(folderId/description 等)服务端保留;
     // 不回传 creatorId/editorId/createdAt 等系统字段。
-    const resp = await this.http.request('put', `/api/v1/api-schemas/${target.id}`, {
-      headers: { 'X-Project-Id': pid },
-      data: { name: target.name, jsonSchema },
+    const resp = await this.http.putForm(`/api/v1/api-schemas/${target.id}`, {
+      name: target.name,
+      jsonSchema,
+    }, {
+      'X-Project-Id': pid,
+      'X-Branch-Id': this.http.resolveBranchId(branchId),
     });
-    return (resp?.data ?? resp) as DataSchema;
+    const rawUpdated = normalizeSchema((resp?.data ?? resp) as DataSchema);
+    const updated = rawUpdated?.id != null ? rawUpdated : { ...target, jsonSchema };
+    if (!verify) return updated;
+
+    const persisted = await this.get(target.id, pid, branchId);
+    if (persisted.jsonSchema !== undefined && JSON.stringify(persisted.jsonSchema) !== JSON.stringify(jsonSchema)) {
+      throw new ApifoxError(`\u6570\u636e\u6a21\u578b ${target.id} \u5199\u5165\u540e\u6821\u9a8c\u5931\u8d25: jsonSchema \u4e0d\u4e00\u81f4`, { endpoint: 'api-schemas' });
+    }
+    return persisted;
   }
 
   /**

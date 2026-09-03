@@ -14,6 +14,8 @@ export interface AppConfig {
   defaultProjectId?: string;
   baseURL: string;
   apiVersion: string;
+  /** Apifox branch ID; defaults to 0 (main branch). */
+  defaultBranchId?: string;
 }
 
 /**
@@ -27,6 +29,7 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv = process.env
   let defaultProjectId = '';
   let baseURL = DEFAULT_BASE_URL;
   let apiVersion = DEFAULT_API_VERSION;
+  let defaultBranchId = '';
 
   const takeValue = (arg: string, next: string | undefined, prefix: string): string | undefined => {
     if (arg.startsWith(`${prefix}=`)) return arg.slice(prefix.length + 1);
@@ -50,6 +53,12 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv = process.env
       if (arg === '--base-url') i++;
       continue;
     }
+    const branch = takeValue(arg, next, '--branch');
+    if (branch !== undefined) {
+      defaultBranchId = branch;
+      if (arg === '--branch') i++;
+      continue;
+    }
     const ver = takeValue(arg, next, '--api-version');
     if (ver !== undefined) {
       apiVersion = ver;
@@ -68,5 +77,6 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv = process.env
     defaultProjectId: defaultProjectId || undefined,
     baseURL,
     apiVersion,
+    defaultBranchId: defaultBranchId || env.APIFOX_BRANCH_ID || undefined,
   };
 }

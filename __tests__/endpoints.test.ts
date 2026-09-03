@@ -26,13 +26,13 @@ function endpointServiceWith(postData: unknown): EndpointService {
 describe('EndpointService.create 成功校验', () => {
   it('返回含真实 id -> 成功', async () => {
     const svc = endpointServiceWith({ data: { id: 555, name: 'x' } });
-    const r = await svc.create({ name: 'x', method: 'post', path: '/x' });
+    const r = await svc.create({ name: 'x', method: 'post', path: '/x', verify: false });
     expect(r.id).toBe(555);
   });
 
   it('返回不含 id -> 抛错', async () => {
     const svc = endpointServiceWith({ data: {} });
-    await expect(svc.create({ name: 'x', method: 'post', path: '/x' })).rejects.toThrowError(/未返回有效 id/);
+    await expect(svc.create({ name: 'x', method: 'post', path: '/x', verify: false })).rejects.toThrowError(/未返回有效 id/);
   });
 });
 
@@ -52,25 +52,23 @@ describe('EndpointService 复杂字段透传', () => {
   it('create 透传 moduleId/parameters/requestBody/responses', async () => {
     const { svc, last } = captureClient();
     await svc.create({
-      name: 'x',
-      method: 'post',
-      path: '/x',
-      moduleId: 6,
-      parameters: { query: [{ name: 'q' }] },
-      requestBody: { type: 'application/json' },
-      responses: [{ code: 200 }],
+      name: 'x', method: 'post', path: '/x', moduleId: 6,
+      parameters: { query: [{ name: 'q' }] }, requestBody: { type: 'application/json' },
+      responses: [{ code: 200 }], verify: false,
     });
-    expect(last().moduleId).toBe(6);
-    expect(last().parameters).toEqual({ query: [{ name: 'q' }] });
-    expect(last().requestBody).toEqual({ type: 'application/json' });
-    expect(last().responses).toEqual([{ code: 200 }]);
+    const form = new URLSearchParams(String(last()));
+    expect(form.get('moduleId')).toBe('6');
+    expect(form.get('parameters')).toContain('q');
+    expect(form.get('requestBody')).toContain('application/json');
+    expect(form.get('responses')).toContain('200');
   });
 
   it('update 透传 parameters/responses', async () => {
     const { svc, last } = captureClient();
-    await svc.update(5, { parameters: { query: [{ name: 'q' }] }, responses: [{ code: 201 }] });
-    expect(last().parameters).toEqual({ query: [{ name: 'q' }] });
-    expect(last().responses).toEqual([{ code: 201 }]);
+    await svc.update(5, { parameters: { query: [{ name: 'q' }] }, responses: [{ code: 201 }], verify: false });
+    const form = new URLSearchParams(String(last()));
+    expect(form.get('parameters')).toContain('q');
+    expect(form.get('responses')).toContain('201');
   });
 });
 
@@ -78,6 +76,7 @@ describe('EndpointService.get 精简/全量', () => {
   const RAW = {
     id: 1, name: 'x', method: 'POST', path: '/x', description: 'd', status: 'developing',
     tags: ['t'], folderId: 5, moduleId: 6, parameters: {}, requestBody: {}, responses: [],
+    responseChildren: [], responseExamples: [], commonResponseStatus: [200], commonParameters: [], securityScheme: {},
     // 噪音字段
     createdAt: '2026', creatorId: 9, operationId: 'op', preProcessors: [], advancedSettings: {},
   };
@@ -92,6 +91,8 @@ describe('EndpointService.get 精简/全量', () => {
     const r = await svc().get(1);
     expect(r.name).toBe('x');
     expect(r.parameters).toBeDefined();
+    expect(r.responseExamples).toBeDefined();
+    expect(r.commonResponseStatus).toBeDefined();
     expect((r as any).createdAt).toBeUndefined();
     expect((r as any).creatorId).toBeUndefined();
     expect((r as any).preProcessors).toBeUndefined();
@@ -175,6 +176,28 @@ describe('EndpointService.search', () => {
   });
 });
 
+describe('EndpointService.remove request context', () => {
+  it('passes project and branch context to delete', async () => {
+    let captured: AxiosRequestConfig | undefined;
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        captured = c;
+        return { status: 200, data: { data: null } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient(cfg, fake));
+
+    await svc.remove(5, 'project-2', false);
+
+    expect(captured?.method).toBe('delete');
+    expect(captured?.url).toBe('/api/v1/api-details/5');
+    expect(captured?.headers).toMatchObject({
+      'X-Project-Id': 'project-2',
+      'X-Branch-Id': '0',
+    });
+  });
+});
+
 describe('EndpointService.remove verify', () => {
   it('删后回查 404 -> 删除成功', async () => {
     const fake = {
@@ -196,5 +219,140 @@ describe('EndpointService.remove verify', () => {
     } as unknown as AxiosInstance;
     const svc = new EndpointService(new HttpClient(cfg, fake));
     await expect(svc.remove(5, undefined, true)).rejects.toThrowError(ApifoxError);
+  });
+});
+
+
+describe('EndpointService ?? Apifox api-details ??', () => {
+  it('create ?? form ?? api-details????????????????', async () => {
+    let captured: AxiosRequestConfig | undefined;
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        captured = c;
+        return { status: 200, data: { data: { id: 77, name: 'x' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient(cfg, fake));
+    await svc.create({
+      name: 'x', method: 'post', path: '/x', moduleId: 6, folderId: 8,
+      parameters: { query: [{ name: 'limit', type: 'integer', required: true }] },
+      requestBody: { jsonSchema: { type: 'object', properties: { id: { type: 'integer' } } } },
+      responses: [{ code: 200, jsonSchema: { type: 'object' }, examples: [{ name: 'ok', value: { id: 1 } }] }],
+      responseExamples: [{ name: 'ok', value: { id: 1 } }],
+      commonParameters: [{ name: 'Authorization', in: 'header' }],
+      branchId: 12,
+      verify: false,
+    });
+
+    expect(captured?.url).toBe('/api/v1/api-details');
+    expect(captured?.headers).toMatchObject({
+      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      'X-Project-Id': '1',
+      'X-Branch-Id': '12',
+    });
+    const form = new URLSearchParams(String(captured?.data));
+    expect(form.get('projectId')).toBe('1');
+    expect(form.get('moduleId')).toBe('6');
+    expect(form.get('folderId')).toBe('8');
+    expect(form.get('parameters')).toContain('limit');
+    expect(form.get('requestBody')).toContain('jsonSchema');
+    expect(form.get('responses')).toContain('examples');
+    expect(form.get('responseExamples')).toContain('ok');
+    expect(form.get('commonParameters')).toContain('Authorization');
+  });
+
+  it('update ?? api-details/{id} ? form ????????????', async () => {
+    let captured: AxiosRequestConfig | undefined;
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        captured = c;
+        return { status: 200, data: { data: { id: 5, name: 'updated' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient(cfg, fake));
+    await svc.update(5, {
+      name: 'updated',
+      responses: [{ code: 201, jsonSchema: { type: 'object' } }],
+      responseChildren: [{ code: 201, name: 'data' }],
+      responseExamples: [{ name: 'created', value: { ok: true } }],
+      commonResponseStatus: [200, 201],
+      auth: { type: 'bearer' },
+      securityScheme: { type: 'http', scheme: 'bearer' },
+      branchId: 3,
+      verify: false,
+    });
+
+    expect(captured?.method).toBe('put');
+    expect(captured?.url).toBe('/api/v1/api-details/5');
+    expect(captured?.headers).toMatchObject({
+      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      'X-Project-Id': '1',
+      'X-Branch-Id': '3',
+    });
+    const form = new URLSearchParams(String(captured?.data));
+    expect(form.get('name')).toBe('updated');
+    expect(form.get('responses')).toContain('jsonSchema');
+    expect(form.get('responseChildren')).toContain('data');
+    expect(form.get('responseExamples')).toContain('created');
+    expect(form.get('commonResponseStatus')).toContain('201');
+    expect(form.get('auth')).toContain('bearer');
+    expect(form.get('securityScheme')).toContain('http');
+  });
+
+  it('get ?? api-details ????????', async () => {
+    let captured: AxiosRequestConfig | undefined;
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        captured = c;
+        return { status: 200, data: { data: { id: 5 } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient({ ...cfg, defaultBranchId: '9' }, fake));
+    await svc.get(5);
+    expect(captured?.url).toBe('/api/v1/projects/1/http-apis/5');
+    expect(captured?.headers).toMatchObject({ 'X-Branch-Id': '9' });
+  });
+});
+
+
+describe('EndpointService ???????', () => {
+  it('create ???????????', async () => {
+    const requests: AxiosRequestConfig[] = [];
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        requests.push(c);
+        if ((c.method || '').toLowerCase() === 'post') return { status: 200, data: { data: { id: 88 } } };
+        return { status: 200, data: { data: { id: 88, name: 'verified', method: 'POST', path: '/verified' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient(cfg, fake));
+    const result = await svc.create({ name: 'verified', method: 'post', path: '/verified' });
+    expect(result.path).toBe('/verified');
+    expect(requests.map((r) => r.method?.toLowerCase())).toEqual(['post', 'get']);
+  });
+
+  it('update ??????????????? ID ????', async () => {
+    const requests: AxiosRequestConfig[] = [];
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        requests.push(c);
+        if ((c.method || '').toLowerCase() === 'put') return { status: 200, data: { success: true, data: null } };
+        return { status: 200, data: { data: { id: 5, name: 'updated' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient(cfg, fake));
+    await expect(svc.update(5, { name: 'updated' })).resolves.toMatchObject({ id: 5, name: 'updated' });
+    expect(requests.map((r) => r.method?.toLowerCase())).toEqual(['put', 'get']);
+  });
+
+  it('???????????????????', async () => {
+    const fake = {
+      request: async (c: AxiosRequestConfig) => {
+        if ((c.method || '').toLowerCase() === 'put') return { status: 200, data: { data: null } };
+        return { status: 200, data: { data: { id: 5, name: 'old' } } };
+      },
+    } as unknown as AxiosInstance;
+    const svc = new EndpointService(new HttpClient(cfg, fake));
+    await expect(svc.update(5, { name: 'new' })).rejects.toThrow(/\u6821\u9a8c\u5931\u8d25/);
   });
 });

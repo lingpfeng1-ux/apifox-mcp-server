@@ -20,6 +20,23 @@ export interface HttpApi {
   status?: string;
   description?: string;
   tags?: string[];
+  parameters?: unknown;
+  commonParameters?: unknown;
+  requestBody?: unknown;
+  responses?: unknown[];
+  responseChildren?: unknown;
+  responseExamples?: unknown;
+  commonResponseStatus?: unknown;
+  auth?: unknown;
+  securityScheme?: unknown;
+  advancedSettings?: unknown;
+  mockScript?: unknown;
+  codeSamples?: unknown;
+  preProcessors?: unknown;
+  postProcessors?: unknown;
+  inheritPreProcessors?: unknown;
+  inheritPostProcessors?: unknown;
+  customApiFields?: unknown;
 }
 
 export interface ApiDetailFolder {
@@ -72,21 +89,37 @@ export interface ImportSummary {
   schemaUpdateCount: number;
 }
 
-/** 接口创建/更新入参 */
+/** Endpoint create/update input, compatible with Apifox api-details. */
 export interface EndpointInput {
   name: string;
   method: string;
   path: string;
   folderId?: number;
-  /** 所属模块 ID；在指定模块创建接口时与目标 folderId 一起传入 */
+  /** Target module ID. */
   moduleId?: string | number;
   description?: string;
   tags?: string[];
   status?: string;
-  /** 参数对象:{ path, query, header, cookie } 各为参数数组(原样透传给 Apifox) */
+  /** Parameter groups: path/query/header/cookie. */
   parameters?: unknown;
-  /** 请求体结构(原样透传) */
+  commonParameters?: unknown;
   requestBody?: unknown;
-  /** 响应定义数组(原样透传) */
   responses?: unknown[];
+  responseChildren?: unknown;
+  responseExamples?: unknown;
+  commonResponseStatus?: unknown;
+  auth?: unknown;
+  securityScheme?: unknown;
+  advancedSettings?: unknown;
+  mockScript?: unknown;
+  codeSamples?: unknown;
+  preProcessors?: unknown;
+  postProcessors?: unknown;
+  inheritPreProcessors?: unknown;
+  inheritPostProcessors?: unknown;
+  customApiFields?: unknown;
+  /** Apifox branch ID, defaults to 0. */
+  branchId?: string | number;
+  /** Read back and verify after writing, defaults to true. */
+  verify?: boolean;
 }
